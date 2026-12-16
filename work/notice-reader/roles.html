@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="reader-token" content="READER_TOKEN">
+<title>차근차근 | 한 문단에서 찾은 정보</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:750px;padding:26px 22px 60px;font:17px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;color:#20302f;word-break:keep-all;overflow-wrap:anywhere}
+header{display:flex;justify-content:space-between;border-bottom:3px solid #18594f;padding-bottom:8px;font-size:15px;color:#18594f}h1,h2{line-height:1.3;letter-spacing:-.03em}h1{font-size:29px;margin:25px 0 8px}h2{margin:24px 0 8px;font-size:21px}
+p{margin:6px 0 14px}small,.muted{font-size:15px;color:#526362}textarea,button{font:inherit;border-radius:5px;padding:9px 13px}textarea{width:100%;display:block;margin:6px 0 12px;line-height:1.5;border:1px solid #869795}
+button{background:#195c50;color:white;border:1px solid #195c50;font-weight:600;cursor:pointer}nav{display:flex;gap:7px;flex-wrap:wrap}nav button{font-size:15px;padding:7px 10px;color:#195c50;background:white}
+output{display:block;margin-top:18px;border-top:1px solid #809890}output p{padding:11px 14px;background:#eff6f2}ul{margin:0;padding-left:22px}li{margin:5px 0}b{color:#145244}footer{margin-top:26px;border-top:1px solid #b4c7bf;padding-top:15px}
+@media(max-width:480px){body{padding:19px 15px 40px;font-size:16px}h1{font-size:25px}textarea{min-height:145px}}
+</style>
+<header><b>차근차근</b><span>문장 분류 점검용</span></header>
+<main><h1>한 문단에서 찾은 정보</h1>
+<p>서로 다른 조건이나 날짜를 구분하는지 확인해 보세요. 이 화면에서는 입력한 문장을 저장하거나 외부로 보내지 않아요.</p>
+<nav aria-label="가상 예문 선택"><button>신청 자격과 우선순위</button><button>서로 다른 날짜</button><button>서류와 예외</button><button>우편과 마감일</button></nav>
+<label for="src" style="display:block;margin-top:15px;font-weight:bold">원문</label>
+<textarea id="src" rows="4" maxlength="6000" spellcheck="false"></textarea>
+<button id="run">문장 분석하기</button>
+<output id="out" aria-live="polite"></output></main>
+<footer class="muted">예문은 가상 안내문입니다. 분류 결과는 쉬운 설명을 만들 때 참고하는 단서예요. 신청 자격을 판정하거나 모든 조건을 확인한 결과는 아니에요.</footer>
+<script>
+const $=id=>document.getElementById(id),src=$('src'),out=$('out');
+const examples=['만 19세 이상 주민은 신청할 수 있습니다. 소득이 낮은 가구를 우선 선정합니다. 다만 이미 지원받은 가구는 제외합니다.','신청은 3월 1일부터 3월 12일까지이며 결과 발표는 3월 21일입니다. 이용권 사용 기한은 6월 30일입니다.','주민센터에 방문 신청할 때 신분증과 신청서를 제출합니다. 다만 대리인이 신청하면 위임장도 제출해야 합니다.','우편 접수는 마감일 소인분까지 유효합니다. 예산 소진 시 조기 마감될 수 있습니다.'];
+let id=0;
+function add(tag,label){const node=document.createElement(tag);node.textContent=label;out.append(node);return node}
+async function run(){
+ const seq=++id;out.replaceChildren();
+ if(!src.value.trim()){out.textContent='원문을 입력해 주세요.';return}
+ try{
+  const response=await fetch('/api/roles',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8','X-Reader-Token':document.querySelector('meta[name="reader-token"]').content},body:src.value});
+  const data=await response.json();if(id!==seq)return;
+  if(!response.ok){out.textContent=data.error;return}
+  add('h2','원문과 대조한 항목 후보');
+  add('p',data.roles.join(', ')||'문장만으로는 구분하기 어려워요. 앞뒤 내용을 함께 확인해 주세요.');
+  if(Object.keys(data.dates).length){
+    add('h2','날짜와 일정');const list=add('ul','');
+    for(const [date,role] of Object.entries(data.dates)){const row=document.createElement('li');row.textContent=date+'   —   '+role;list.append(row)}
+    add('small','일정이 하나로 구분되는 날짜의 월과 일만 표시해요. 연도와 시간은 원문을 확인하세요.');
+  }
+  const matches=data.examples||[], phrases=matches.filter(m=>m.label);
+  if(phrases.length){
+    add('h2','쉬운 말로 바꿀 수 있는 표현');
+    const list=add('ul','');
+    for(const m of phrases){const li=document.createElement('li');li.textContent=m.label+' → '+m.text;list.append(li)}
+    add('small','문장에 따라 뜻이 달라질 수 있어요. 여기서는 표현 후보만 보여 줘요.');
+  }
+  data.tips=[...new Set([...data.tips,...matches.filter(m=>!m.label).map(m=>m.text)])];
+  if(data.tips.length){add('h2','쉬운 설명을 만들 때 확인할 점');const list=add('ul','');for(const text of data.tips){const li=document.createElement('li');li.textContent=text;list.append(li)}}
+  add('h2','모델이 처음 찾은 후보');
+  add('small',data.enabled?(data.candidates.join(', ')||'점수 기준을 넘은 항목이 없어요.'):'모델을 불러오지 못해 원문 표현만 사용했어요.');
+ }catch(e){if(seq===id)out.textContent='로컬 서버에 연결할 수 없어요.'}
+}
+src.oninput=()=>{++id;out.textContent='문장 분석하기를 누르면 새 결과를 볼 수 있어요.'};
+$('run').onclick=run;
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{src.value=examples[i];run()});
+document.querySelector('nav button').click();
+</script></html>

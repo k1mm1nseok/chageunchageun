@@ -1,0 +1,5 @@
+.env*
+.git*
+*.log
+*.md
+node_modules
